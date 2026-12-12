@@ -467,9 +467,22 @@ function normSchedule(s){
   if(s.terms&&typeof s.terms==='object') for(const [k,t] of Object.entries(s.terms)){ if(t&&Array.isArray(t.classes)&&/^\d{4}-(Spring|Summer|Fall)$/.test(k)) out.terms[k]={label:String(t.label||k),classes:t.classes.filter(Boolean).map(normClass)} }
   out.active=out.terms[s.active]?s.active:(Object.keys(out.terms).sort().pop()||null); return out;
 }
+/* Grades used to be keyed year|term|code, which collides when a term has two rows with the same code (e.g. two CSE ELEC).
+   Now they're keyed by the course id; an old key moves onto the first matching course that has none yet. Unmatched keys are kept. */
+function migrateGrades(st){
+  const ok=c=>c.year+'|'+c.term+'|'+c.code.replace(/\s+/g,' ').toUpperCase();
+  for(const k of Object.keys(st.grades)){if(k.indexOf('|')<0) continue;
+    const c=st.plan.find(c=>ok(c)===k&&!st.grades[c.id]);if(c){st.grades[c.id]=st.grades[k];delete st.grades[k]}}
+  return st;
+}
+/* Pair each new row with an old one: same code+year+term first, then same code; each old row used at most once. */
+function matchOld(rows,old){
+  const n=s=>String(s).replace(/\s+/g,' ').toUpperCase(),used=new Set();
+  return rows.map(c=>{const o=old.find(o=>!used.has(o)&&n(o.code)===n(c.code)&&o.year===c.year&&o.term===c.term)||old.find(o=>!used.has(o)&&n(o.code)===n(c.code));if(o)used.add(o);return o||null});
+}
 function normalize(s){
   const f=freshState(); if(!s||typeof s!=='object') return f;
-  return {v:1,starter:!!s.starter,plan:Array.isArray(s.plan)?s.plan.filter(c=>c&&c.id).map(c=>({id:String(c.id),year:+c.year||1,term:TERMS.includes(c.term)?c.term:'Fall',code:String(c.code||''),title:String(c.title||''),cr:Math.max(0,+c.cr||0),status:STATUS.includes(c.status)?c.status:'planned',grade:GRADES[c.grade]!==undefined?c.grade:''})):f.plan,
+  return migrateGrades({v:1,starter:!!s.starter,plan:Array.isArray(s.plan)?s.plan.filter(c=>c&&c.id).map(c=>({id:String(c.id),year:+c.year||1,term:TERMS.includes(c.term)?c.term:'Fall',code:String(c.code||''),title:String(c.title||''),cr:Math.max(0,+c.cr||0),status:STATUS.includes(c.status)?c.status:'planned',grade:GRADES[c.grade]!==undefined?c.grade:''})):f.plan,
     concepts:s.concepts&&typeof s.concepts==='object'?s.concepts:{},cards:s.cards&&typeof s.cards==='object'?s.cards:{},
     /* The career path stays exactly as the user set it. Older saves defaulted to 'swe' without a choice, so that alone doesn't count as chosen. */
     career:(()=>{const ok=s.career&&TRACKS.some(t=>t.id===s.career.track)&&(s.career.chosen||s.career.track!=='swe');
@@ -478,7 +491,7 @@ function normalize(s){
     mapDest:typeof s.mapDest==='string'?s.mapDest:null,
     grades:normGrades(s.grades),
     timeline:normTimeline(s.timeline),
-    mapPins:s.mapPins&&typeof s.mapPins==='object'?Object.fromEntries(Object.entries(s.mapPins).filter(([k,v])=>Array.isArray(v)&&v.length===2&&isFinite(v[0])&&isFinite(v[1]))):{}};
+    mapPins:s.mapPins&&typeof s.mapPins==='object'?Object.fromEntries(Object.entries(s.mapPins).filter(([k,v])=>Array.isArray(v)&&v.length===2&&isFinite(v[0])&&isFinite(v[1]))):{}});
 }
 const LS='cse-flight-deck-v1';
 let state=freshState();
@@ -570,7 +583,8 @@ function currentSem(){
 }
 const fmtDay=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{month:'short',day:'numeric'})};
 function weekInfo(d){
-  const ms=s=>{const [y,m,dd]=s.split('-').map(Number);return new Date(y,m-1,dd).getTime()};
+  /* Whole days via UTC so a DST change between the dates doesn't shift the count. */
+  const ms=s=>{const [y,m,dd]=s.split('-').map(Number);return Date.UTC(y,m-1,dd)};
   const total=Math.max(1,Math.ceil((ms(d.end)-ms(d.start)+86400000)/604800000));
   const now=ms(today());
   if(now<ms(d.start)) return {state:'before',days:Math.round((ms(d.start)-now)/86400000),total};
@@ -685,12 +699,11 @@ function semClick(el){
     case 'sem-save':{const c=state.plan.find(x=>x.id===id);if(!c)break;
       const code=v('se-code').toUpperCase().slice(0,20),title=v('se-title').slice(0,120),cr=Math.max(0,Math.min(20,Math.round(+v('se-cr')||0)));
       if(!code){ui.semErr='Enter a course code.';break}
-      const oldK=gkey(c);c.code=code;c.title=title||code;c.cr=cr;const newK=gkey(c);
-      if(oldK!==newK&&state.grades[oldK]&&!state.grades[newK]){state.grades[newK]=state.grades[oldK];delete state.grades[oldK]}
+      c.code=code;c.title=title||code;c.cr=cr;
       ui.semEdit=null;persist();break;}
     case 'sem-del':ui.semDel=id;ui.semEdit=null;break;
     case 'sem-delno':ui.semDel=null;break;
-    case 'sem-delyes':state.plan=state.plan.filter(x=>x.id!==id);ui.semDel=null;persist();break;
+    case 'sem-delyes':state.plan=state.plan.filter(x=>x.id!==id);delete state.grades[id];ui.semDel=null;persist();break;
     case 'sem-add':{const cid=currentLegId();const code=v('sa-code').toUpperCase().slice(0,20);
       if(!code){ui.semErr='Enter a course code, such as CSE 310.';break}
       const cr=Math.max(0,Math.min(20,Math.round(+v('sa-cr')||0)));
@@ -962,8 +975,9 @@ function parsePlan(text){
 /* ---------- grades: exams per course, course average, semester average ---------- */
 /* Common US 100-point scale. Instructors can set their own cutoffs; the syllabus wins. */
 const GSCALE=[[97,'A+'],[93,'A'],[90,'A-'],[87,'B+'],[83,'B'],[80,'B-'],[77,'C+'],[73,'C'],[70,'C-'],[67,'D+'],[63,'D'],[60,'D-'],[0,'F']];
-const letterOf=p=>{for(const [cut,l] of GSCALE) if(p>=cut-1e-9) return l;return 'F'};
-const gkey=c=>c.year+'|'+c.term+'|'+c.code.replace(/\s+/g,' ').toUpperCase();
+/* Rounded to one decimal first, so the letter always matches the percentage shown (89.96 shows 90.0% and A-). */
+const letterOf=p=>{p=Math.round(p*10)/10;for(const [cut,l] of GSCALE) if(p>=cut-1e-9) return l;return 'F'};
+const gkey=c=>c.id;
 const gItems=c=>(state.grades[gkey(c)]||{items:[]}).items;
 /* Weighted when any weight is entered (average over the weights entered so far); otherwise total points earned / total possible. */
 function courseAvg(items){
@@ -1203,7 +1217,9 @@ function parseICS(text){
     const s=icsDate(e.DTSTART||''),en=icsDate(e.DTEND||'');if(!s||!en) continue;
     if(!first||s<first) first=s;
     const bd=(e.RRULE||'').match(/BYDAY=([^;]+)/);
-    const days=bd?bd[1].split(',').map(x=>bymap[x.replace(/^[+-]?\d+/,'')]).filter(x=>x!==undefined):[s.getDay()];
+    /* A UTC DTSTART means BYDAY names UTC weekdays; move them to the local weekday (an evening class can be the next day in UTC). */
+    const sh=/Z$/i.test((e.DTSTART||'').trim())?(s.getDay()-s.getUTCDay()+7)%7:0;
+    const days=bd?[...new Set(bd[1].split(',').map(x=>bymap[x.replace(/^[+-]?\d+/,'')]).filter(x=>x!==undefined).map(x=>(x+sh)%7))]:[s.getDay()];
     const sum=(e.SUMMARY||'').trim();const cm=sum.match(CODE_RE);const km=sum.match(COMP_RE);
     out.push({code:cm?cm[1]+' '+cm[2]:sum.slice(0,20),title:cm?sum.replace(cm[0],'').replace(COMP_RE,'').replace(/^[\s\-–:|,]+|[\s\-–:|,]+$/g,''):sum,
       kind:km?normKind(km[1]):'',days,start:hhmm(s),end:hhmm(en),room:(e.LOCATION||'').trim(),instructor:''});
@@ -1830,14 +1846,14 @@ app.addEventListener('click',e=>{
     case 'toggleImport':ui.importOpen=!ui.importOpen;render();break;
     case 'add':state.plan.push({id:uid(),year:+el.dataset.y,term:el.dataset.t,code:'NEW 100',title:'New course',cr:3,status:'planned',grade:''});persist();render();break;
     case 'addYear':{const y=Math.max(4,...state.plan.map(c=>c.year))+1;state.plan.push({id:uid(),year:y,term:'Fall',code:'NEW 100',title:'New course',cr:3,status:'planned',grade:''});persist();render();break}
-    case 'del':state.plan=state.plan.filter(c=>c.id!==id);persist();render();break;
+    case 'del':state.plan=state.plan.filter(c=>c.id!==id);delete state.grades[id];persist();render();break;
     case 'parse':ui.importText=document.getElementById('importText').value;ui.importPreview=parsePlan(ui.importText);render();break;
-    case 'applyImport':{const old=new Map(state.plan.map(c=>[c.code.toUpperCase(),c]));
-      state.plan=ui.importPreview.map(c=>{const o=old.get(c.code.toUpperCase());return {id:uid(),...c,status:o?o.status:'planned',grade:o?o.grade:''}});
+    case 'applyImport':{const m=matchOld(ui.importPreview,state.plan);
+      state.plan=ui.importPreview.map((c,i)=>{const o=m[i];return {id:o?o.id:uid(),...c,status:o?o.status:'planned',grade:o?o.grade:''}});
       state.starter=false;ui.importPreview=null;ui.importText='';ui.importOpen=false;persist();render();break}
     case 'askReset':ui.confirmReset=true;render();break;
     case 'cancelReset':ui.confirmReset=false;render();break;
-    case 'doReset':state.plan=starterPlan();state.starter=true;ui.confirmReset=false;persist();render();break;
+    case 'doReset':{const p=starterPlan(),m=matchOld(p,state.plan);p.forEach((c,i)=>{if(m[i])c.id=m[i].id});state.plan=p}state.starter=true;ui.confirmReset=false;persist();render();break;
     case 'topic':state.topic=id;ui.reveal=false;ui.cardKey=null;persist();render();break;
     case 'goSched':setTab('schedule');break;
     case 'goTopic':state.topic=id;ui.reveal=false;ui.cardKey=null;persist();setTab('study');break;
