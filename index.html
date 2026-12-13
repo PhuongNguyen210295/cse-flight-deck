@@ -15,6 +15,8 @@
 </head>
 <body>
 <title>CSE Flight Deck</title>
+<meta name="claude:search" content="A study and career planner app for a computer science and engineering degree. Track a semester-by-semester flight plan, import a class schedule from a PDF or calendar file, see classes on a campus map with walking guidance, enter exam scores to get course and semester averages, drill flashcards, and tick off career checkpoints. A dark-capable console layout with tabs for overview, schedule, map, plan, grades, study, career and a focus timer.">
+
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -566,6 +568,13 @@ function defaultDates(term,year){
   return {start:`${year}-${p(r[0][0])}-${p(r[0][1])}`,end:`${year}-${p(r[1][0])}-${p(r[1][1])}`};
 }
 function termDates(term,year){const o=state.timeline&&state.timeline.dates&&state.timeline.dates[term+' '+year];return o&&o.start&&o.end?o:defaultDates(term,year)}
+/* The plan leg (Year N + term) that a real semester such as Spring 2027 falls on */
+function legForReal(term,year){
+  if(!hasTimeline()) return null;
+  const maxY=Math.max(6,...state.plan.map(c=>c.year));
+  for(let y=1;y<=maxY;y++) for(const t of TERMS){const r=realOf(y,t);if(r.term===term&&r.year===year) return {year:y,term:t}}
+  return null;
+}
 function legDates(year,term){const r=realOf(year,term);return termDates(r.term,r.year)}
 /* The leg you are in today (or the next one, during a break or before you start) */
 function currentLegId(){
@@ -1157,23 +1166,40 @@ function mergeClasses(list){
 }
 /* Pasted text: the portal's class list (tab-separated or one cell per line) or free lines like "CSE 310 MWF 10:00-10:50 Duthie 117". */
 function parseSchedule(text){
-  const lines=String(text).split(/\r?\n/).map(l=>l.replace(/ /g,' ').trim());
+  const lines=String(text).split(/\r?\n/).map(l=>l.replace(/\u00a0/g,' ').replace(/ {3,}/g,'\t').trim()); /* 3+ spaces are column gaps (OCR, some copies) */
   const tm=String(text).match(/\b(Spring|Summer|Fall)\s*(?:Semester|Term)?\s*(20\d{2})\b/i);
   const term=tm?{term:tm[1][0].toUpperCase()+tm[1].slice(1).toLowerCase(),year:+tm[2]}:null;
-  let course=null;const out=[];
+  let course=null;const out=[];const units={};
+  /* Meeting dates such as 01/06/2027 - 04/29/2027 become the semester's dates */
+  const dm=String(text).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s*[-–]\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  const p2=n=>String(n).padStart(2,'0');
+  const dates=dm?{start:`${dm[3]}-${p2(dm[1])}-${p2(dm[2])}`,end:`${dm[6]}-${p2(dm[4])}-${p2(dm[5])}`}:null;
+  const titleCase=s=>s.toLowerCase().replace(/\b([a-z])([a-z']*)/g,(m,a,b)=>(['and','of','the','for','in','to','with'].includes(a+b)?a+b:a.toUpperCase()+b)).replace(/^./,c=>c.toUpperCase()).replace(/\b(Ii|Iii|Iv)\b/g,x=>x.toUpperCase());
+  /* "Days: Tuesday Thursday  Duthie Center 117" -> days + the room that follows them */
+  const daysFrom=s=>{const m=String(s||'').match(/Days:\s*(.*)$/i);if(!m) return null;
+    const parts=m[1].split(/\t+/);const w=parts[0].trim().split(/\s+/).filter(Boolean);let n=0;
+    while(n<w.length&&parseDays(w[n])) n++;
+    const d=n?parseDays(w.slice(0,n).join('')):null;if(!d) return null;
+    return {days:d,room:(w.slice(n).join(' ')||(parts[1]||'')).replace(DATE_RANGE_G,'').trim()}};
   const looksMeta=s=>!s||!!findTime(s)||DATE_T.test(s)||/^\d{1,6}$/.test(s)||/^[A-Z]{2,4}\s*-?\s*\d{3}/.test(s)||COMP_ONLY.test(s)||!!parseDays(s)||/^(class nbr|section|component|days|room|instructor|start\/end|status|units|grading)/i.test(s);
   for(let i=0;i<lines.length;i++){
     const t=lines[i];if(!t) continue;
     const tr=findTime(t);
     if(!tr){
       const hm=t.match(/^([A-Z]{2,4})\s*-?\s*(\d{3}[A-Z]?)(?:\s*-\s*\d{1,3}[A-Z]?)?\s*(?:(?:-|–|:)\s*(.+))?$/);
+      /* ULink "View My Classes" headings: CSE 235 COMPUTER SYSTEMS AND ORG */
+      const hu=!hm&&t.match(/^([A-Z]{2,4})\s?(\d{3}[A-Z]?)\s+([A-Z][A-Z0-9&,.'’\/:() -]{2,})$/);
       if(hm) course={code:hm[1]+' '+hm[2],title:(hm[3]||'').replace(/\t.*/,'').trim()};
+      else if(hu) course={code:hu[1]+' '+hu[2],title:titleCase(hu[3].trim())};
+      const um=t.match(/^Enrolled\s+(\d+(?:\.\d+)?)/i);
+      if(um&&course) units[course.code]=Math.round(+um[1]);
       continue;
     }
     const prefix=t.slice(0,tr.index);let rest=t.slice(tr.index+tr.len);
     const words=prefix.replace(/\t/g,' ').trim().split(/\s+/).filter(Boolean);
-    let days=null,used=0;
+    let days=null,used=0,dayLine='',dayRoom='';
     for(let k=Math.min(4,words.length);k>=1;k--){const d=parseDays(words.slice(-k).join(''));if(d){days=d;used=k;break}}
+    if(!days) for(const j of [i,i-1,i-2]){const r=j>=0&&daysFrom(lines[j]);if(r){days=r.days;dayRoom=r.room;dayLine=lines[j];break}}
     if(!days) for(let j=i-1;j>=Math.max(0,i-2);j--){const d=parseDays(lines[j]);if(d){days=d;break}}
     if(!days) continue;
     const head=words.slice(0,words.length-used).join(' ');
@@ -1183,9 +1209,10 @@ function parseSchedule(text){
       let tt=head.slice(head.indexOf(cm[0])+cm[0].length).replace(/^\s*-?\s*\d{1,3}[A-Z]?\b/,'').replace(/\s*\b(lecture|lec|laboratory|lab|discussion|dis|seminar|sem|recitation|rec|studio)\b\s*$/i,'').replace(/^[\s\-–:|]+|[\s\-–:|]+$/g,'');
       if(tt) title=tt; else if(nc!==code) title='';
       code=nc;}
-    const km=(head+' '+rest).match(COMP_RE)||(lines[i-1]||'').match(COMP_ONLY)||(lines[i-2]||'').match(COMP_ONLY);
+    const km=(head.replace(/^Times:?$/i,'')+' '+rest).match(COMP_RE)||(dayLine?dayLine.match(COMP_RE):null)||(/#\s*\d/.test(lines[i-1]||'')?(lines[i-1]||'').match(COMP_RE):null)||(lines[i-1]||'').match(COMP_ONLY)||(lines[i-2]||'').match(COMP_ONLY);
     const kind=km?normKind(km[1]):'';
     rest=rest.replace(DATE_RANGE_G,'').trim();
+    if(!rest&&dayRoom) rest=dayRoom;
     let room='',instructor='';
     const cells=rest.split(/\t+/).map(s=>s.trim()).filter(Boolean);
     if(cells.length>=2){room=cells[0];instructor=cells[1]}
@@ -1194,7 +1221,69 @@ function parseSchedule(text){
       let s=next();if(!looksMeta(s)){room=s;j++;s=next();if(!looksMeta(s)&&/^[A-Za-z ,.'’\-]{2,60}$/.test(s))instructor=s}}
     out.push({code:code||'CLASS',title,kind,days,start:tr.start,end:tr.end,room,instructor});
   }
-  return {classes:mergeClasses(out),term};
+  return {classes:mergeClasses(out),term,units,dates};
+}
+/* PDF upload: pull the text out with PDF.js, rebuilding lines from item positions (big gaps become tabs) */
+let pdfjsLoading=null;
+function loadPdfjs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(pdfjsLoading) return pdfjsLoading;
+  const js=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
+  const cdn='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  const both=base=>js(base+'pdf.worker.min.js').then(()=>js(base+'pdf.min.js'));
+  pdfjsLoading=both('vendor/pdfjs/').catch(()=>both(cdn)).then(()=>{
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdfjs/pdf.worker.min.js';
+    return window.pdfjsLib;
+  });
+  pdfjsLoading.catch(()=>{pdfjsLoading=null});
+  return pdfjsLoading;
+}
+/* OCR for PDFs whose letters were saved as shapes (common when a phone saves a page as PDF) */
+function loadTesseract(){
+  if(window.Tesseract) return Promise.resolve(window.Tesseract);
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=()=>res(window.Tesseract);s.onerror=rej;document.head.appendChild(s)});
+}
+async function ocrPdf(doc,onStatus){
+  onStatus&&onStatus('Loading text recognition…');
+  const T=await loadTesseract();
+  const worker=await T.createWorker('eng');
+  await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+  let txt='';
+  try{
+    for(let p=1;p<=Math.min(doc.numPages,6);p++){
+      onStatus&&onStatus(`Reading page ${p} of ${Math.min(doc.numPages,6)}…`);
+      const page=await doc.getPage(p),vp=page.getViewport({scale:2.5});
+      const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+      const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+      await page.render({canvasContext:ctx,viewport:vp}).promise;
+      txt+=(await worker.recognize(c)).data.text+'\n';
+    }
+  }finally{await worker.terminate()}
+  /* common OCR slips: roman numeral II read as Il / lI / ll */
+  return txt.replace(/\b(I[l1|]|l[lI1|])\b/g,'II');
+}
+async function pdfToText(buf,onStatus){
+  const lib=await loadPdfjs();
+  const doc=await lib.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise;
+  const text=await pdfTextLayer(doc);
+  if(text.replace(/\s/g,'').length>=20) return text;
+  return ocrPdf(doc,onStatus);
+}
+async function pdfTextLayer(doc){
+  const out=[];
+  for(let p=1;p<=Math.min(doc.numPages,20);p++){
+    const page=await doc.getPage(p);const tc=await page.getTextContent();
+    const rows=[];
+    for(const it of tc.items){ if(!it.str||!it.str.trim()) continue;
+      const x=it.transform[4],y=it.transform[5];
+      let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,items:[]};rows.push(r)}
+      r.items.push({x,w:it.width||0,s:it.str});}
+    rows.sort((a,b)=>b.y-a.y);
+    for(const r of rows){r.items.sort((a,b)=>a.x-b.x);let line='',end=null;
+      for(const it of r.items){if(end!==null){const gap=it.x-end;line+=gap>12?'\t':(gap>1.5?' ':'')}line+=it.s;end=it.x+it.w}
+      out.push(line.replace(/[ ]{2,}/g,' ').trim());}
+  }
+  return out.join('\n');
 }
 function icsDate(v){
   const m=String(v).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/);if(!m||!m[4]) return null;
@@ -1296,12 +1385,14 @@ function vSchedule(){
     h+=`<div class="card" style="display:grid;gap:12px">
       <h3>Import your schedule</h3>
       <ol class="steps muted">
-        <li>In ULink, open your class schedule for the semester and switch to the list view.</li>
-        <li>Select everything from the first course down to the last, copy it, and paste it below.</li>
+        <li>In ULink, open <b>View My Classes</b> for the semester and print it or save it as a PDF.</li>
+        <li>Tap <b>Upload PDF or .ics</b> below and pick that file. Or copy the page's text and paste it here.</li>
       </ol>
-      <p class="muted" style="margin:0;font-size:.9rem">You can also upload a calendar file (.ics) exported from the portal, Google Calendar or Outlook, or type lines like <span class="mono">CSE 310 MWF 10:00-10:50 Duthie 117</span>.</p>
+      <p class="muted" style="margin:0;font-size:.9rem">A calendar file (.ics) from Google Calendar or Outlook works too, or type lines like <span class="mono">CSE 310 MWF 10:00-10:50 Duthie 117</span>.</p>
       <textarea id="schedText" placeholder="CSE 310 - Discrete Structures&#10;Class Nbr  Section  Component  Days &amp; Times  Room  Instructor&#10;1234  01  Lecture  MoWeFr 10:00AM - 10:50AM  Duthie Center 117  J. Smith">${esc(U.text)}</textarea>
-      <div class="row"><button class="btn" data-act="s-preview">Preview pasted text</button><label class="btn" for="schedFile" style="cursor:pointer">Upload .ics file</label><input id="schedFile" type="file" accept=".ics,text/calendar" hidden></div>
+      <div class="row"><button class="btn" data-act="s-preview">Preview pasted text</button><label class="btn primary" for="schedFile" style="cursor:pointer">Upload PDF or .ics</label><input id="schedFile" type="file" accept=".pdf,application/pdf,.ics,text/calendar" hidden></div>
+      ${U.loading?`<p class="muted" style="margin:0">⏳ ${esc(U.loading)}</p>`:''}
+      ${U.fileErr?`<p class="err">${esc(U.fileErr)}</p>`:''}
       ${P&&!P.classes.length?`<p class="err">No classes found. Check that the text includes days and times, such as "MoWe 9:30AM - 10:45AM". Online or "TBA" classes without a time are skipped.</p>`:''}
       ${P&&P.classes.length?`<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Course</th><th>Type</th><th>Days</th><th>Time</th><th>Room</th><th>Instructor</th></tr></thead><tbody>
         ${P.classes.map(c=>`<tr><td><b class="mono">${esc(c.code)}</b>${c.title?'<br><span class="muted">'+esc(c.title)+'</span>':''}</td><td>${esc(c.kind)}</td><td>${daysLabel(c.days)}</td><td class="mono">${fmt12(c.start)}–${fmt12(c.end)}</td><td>${esc(c.room)}</td><td>${esc(c.instructor)}</td></tr>`).join('')}
@@ -1311,7 +1402,9 @@ function vSchedule(){
           ${U.target==='new'?`<div class="field"><label class="label" for="sn2-term">Term</label>${termSelect('sn2-term',det.term)}</div><div class="field"><label class="label" for="sn2-year">Year</label><input id="sn2-year" type="number" min="2020" max="2040" value="${det.year}" style="width:100px"></div>`:''}
         </div>
         <label class="li" style="cursor:pointer"><input type="checkbox" id="s-replace" style="margin-top:4px"><span>Replace the classes already saved in that semester</span></label>
-        <label class="li" style="cursor:pointer"><input type="checkbox" id="s-mark" checked style="margin-top:4px;accent-color:var(--done)"><span>Mark these courses <b>In progress</b> in my flight plan</span></label>
+        ${P.dates?`<label class="li" style="cursor:pointer"><input type="checkbox" id="s-dates" checked style="margin-top:4px;accent-color:var(--done)"><span>Use the meeting dates <b>${fmtDay(P.dates.start)} – ${fmtDay(P.dates.end)}, ${P.dates.end.slice(0,4)}</b> as this semester's start and end</span></label>`:''}
+        ${hasTimeline()?`<label class="li" style="cursor:pointer"><input type="checkbox" id="s-addplan" checked style="margin-top:4px;accent-color:var(--done)"><span>Add these courses to my flight plan for this semester${Object.keys(P.units||{}).length?' with their credits':''}, so they show in <b>This semester</b> and <b>Grades</b></span></label>`
+          :`<label class="li" style="cursor:pointer"><input type="checkbox" id="s-mark" checked style="margin-top:4px;accent-color:var(--done)"><span>Mark these courses <b>In progress</b> in my flight plan</span></label>`}
         <div class="row"><button class="btn primary" data-act="s-apply">Save ${P.classes.length} class${P.classes.length===1?'':'es'}</button></div>`:''}
     </div>`;
   }
@@ -1370,9 +1463,24 @@ function schedClick(el){
       const term=S.terms[key];
       const add=P.classes.map(c=>normClass({...c,id:uid()}));
       term.classes=document.getElementById('s-replace').checked?add:mergeClasses(term.classes.concat(add));
-      const n=document.getElementById('s-mark').checked?markPlan(add):0;
+      const chk=id=>{const e=document.getElementById(id);return !!(e&&e.checked)};
+      const [ky,kt]=key.split('-');
+      let n=0,added=0,datesSet=false;
+      if(P.dates&&chk('s-dates')){state.timeline.dates[kt+' '+ky]={start:P.dates.start,end:P.dates.end};datesSet=true}
+      if(chk('s-mark')) n=markPlan(add);
+      if(chk('s-addplan')&&hasTimeline()){
+        const leg=legForReal(kt,+ky);
+        if(leg){
+          const cur=currentLegId(),isCur=cur.year===leg.year&&cur.term===leg.term;
+          const seen=new Set();
+          for(const c of add){const code=c.code.replace(/\s+/g,' ').toUpperCase();if(seen.has(code)||code==='CLASS') continue;seen.add(code);
+            const ex=state.plan.find(p=>p.year===leg.year&&p.term===leg.term&&p.code.replace(/\s+/g,' ').toUpperCase()===code);
+            if(ex){if(ex.status==='planned'){ex.status=isCur?'progress':'planned'}if(P.units&&P.units[c.code])ex.cr=P.units[c.code];if(isCur&&ex.status!=='done')ex.status='progress';n++}
+            else{state.plan.push({id:uid(),year:leg.year,term:leg.term,code,title:c.title||code,cr:(P.units&&P.units[c.code])!=null?P.units[c.code]:3,status:isCur?'progress':'planned',grade:''});added++}}
+        }
+      }
       S.active=key;U.preview=null;U.text='';U.importOpen=false;
-      U.msg=`Saved ${add.length} class${add.length===1?'':'es'} to ${term.label}.`+(n?` ${n} course${n===1?' is':'s are'} now In progress in your flight plan.`:'');
+      U.msg=`Saved ${add.length} class${add.length===1?'':'es'} to ${term.label}.`+(added?` Added ${added} course${added===1?'':'s'} to your flight plan.`:'')+(n?` ${n} course${n===1?' was':'s were'} already in your plan and updated.`:'')+(datesSet?` Semester dates set to ${fmtDay(P.dates.start)} – ${fmtDay(P.dates.end)}.`:'');
       persist();break;}
     case 's-add':if(!T){const g=guessTerm();S.active=ensureTerm(g.term,g.year);persist()}U.form={id:null,code:'',title:'',kind:'Lecture',start:'09:00',end:'09:50',room:'',instructor:'',days:[]};U.err='';U.importOpen=false;break;
     case 's-edit':{const c=T&&T.classes.find(x=>x.id===id);if(c){U.form={...c,days:[...c.days]};U.err='';U.importOpen=false;window.scrollTo(0,0)}break}
@@ -1425,7 +1533,7 @@ const BLD=[
  ['lutz','Lutz Hall','G7','acad',38.214992,-85.758214,['lutz']],
  ['mccandless','McCandless Hall','E6','acad',38.214568,-85.761831,['mccandless']],
  ['mitc','Miller Information Technology Center','F7','acad',38.214344,-85.758743,['miller it','miller information','mitc']],
- ['natsci','Natural Sciences Building','F7','acad',38.214006,-85.759824,['natural sciences','natural science','nat sci','natsci']],
+ ['natsci','Natural Sciences Building','F7','acad',38.214006,-85.759824,['natural sciences','natural science','natural sc','nat sci','natsci']],
  ['oppenheimer','Oppenheimer Hall','F5','acad',38.216205,-85.761433,['oppenheimer']],
  ['patterson','Patterson Hall','E6','acad',38.214187,-85.761727,['patterson hall','patterson']],
  ['sackett','Sackett Hall','E7','acad',38.213218,-85.761460,['sackett']],
@@ -1877,8 +1985,15 @@ app.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='schedFile'){
     const f=el.files&&el.files[0];if(!f) return;
-    if(f.size>3e6){ui.sched.preview={classes:[],term:null};render();return}
-    f.text().then(t=>{ui.sched.text=/BEGIN:VCALENDAR/.test(t)?'':t;ui.sched.preview=readSchedule(t);ui.sched.target=pickTarget(ui.sched.preview);render()});
+    const U=ui.sched;U.fileErr='';
+    if(f.size>10e6){U.fileErr='That file is over 10 MB. Save just the class schedule page as a PDF and try again.';render();return}
+    const isPdf=/\.pdf$/i.test(f.name)||f.type==='application/pdf';
+    U.loading=f.name;render();
+    const done=t=>{U.loading='';U.text=/BEGIN:VCALENDAR/.test(t)?'':t;U.preview=readSchedule(t);U.target=pickTarget(U.preview);render()};
+    const status=s=>{U.loading=f.name+' · '+s;render()};
+    (isPdf?f.arrayBuffer().then(b=>pdfToText(b,status)):f.text()).then(done).catch(()=>{U.loading='';
+      U.fileErr=isPdf?'Could not read that PDF. Reading a PDF saved as images needs an internet connection the first time. You can also copy the text from View My Classes and paste it here.':'Could not read that file.';render()});
+    el.value='';
     return;
   }
   if(el.dataset.gf){gradeChange(el);return}

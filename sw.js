@@ -1,5 +1,5 @@
 // Network first, cache as fallback: always fresh when online, still opens offline.
-const CACHE = 'flight-deck-v13';
+const CACHE = 'flight-deck-v14';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 
