@@ -95,6 +95,10 @@ nav.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--line);
 .dir-list .mono{font-size:.75rem;color:var(--muted);margin-left:6px}
 details summary{cursor:pointer;font-weight:600}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;font:inherit;cursor:pointer}
+/* in-app update bar (Android app) */
+.updbar{position:fixed;left:0;right:0;bottom:0;z-index:2000;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;
+  background:var(--surface);border-top:2px solid var(--accent);box-shadow:0 -4px 16px rgba(0,0,0,.18);font-weight:500;
+  padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 /* this semester */
 .srows{display:grid;gap:0}
 .srow{display:grid;grid-template-columns:auto 84px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
@@ -378,7 +382,7 @@ const TOPICS=[
  {id:'theory',name:'Theory of Computation',re:/theory|automata|formal lang/i,
   concepts:['DFAs and NFAs','Regular expressions','Pumping lemma','Context-free grammars','Pushdown automata','Turing machines','Decidability','Complexity classes'],
   cards:[['Are DFAs and NFAs equally powerful?','Yes. Both recognize exactly the regular languages.'],['Is {aⁿbⁿ} regular?','No, by the pumping lemma. It is context-free.'],['What machine recognizes context-free languages?','A pushdown automaton.'],['Is the halting problem decidable?','No.'],['P vs NP in one line?','Whether every problem whose answer can be checked quickly can also be solved quickly.']]},
- {id:'calc',name:'Calculus & Differential Equations',re:/calc|differential/i,
+ {id:'calc',name:'Calculus & Differential Equations',re:/calc|differential|engineering analysis/i,
   concepts:['Limits','Derivatives and rules','Integrals and techniques','Series and convergence','Partial derivatives','Multiple integrals','First-order ODEs','Second-order linear ODEs','Laplace transforms'],
   cards:[['d/dx of sin(x)?','cos(x)'],['The chain rule?','d/dx f(g(x)) = f′(g(x)) · g′(x)'],['∫ 1/x dx?','ln|x| + C'],['Integration by parts?','∫u dv = uv − ∫v du'],['Solution of y′ = ky?','y = Ce^(kx)'],['When does a geometric series converge?','When |r| < 1. Its sum is a / (1 − r).']]},
  {id:'linalg',name:'Linear Algebra',re:/linear|matri/i,
@@ -430,17 +434,20 @@ const MILESTONES={
 };
 const PATTERNS=['Arrays and hashing','Two pointers','Sliding window','Stack','Binary search','Linked lists','Trees','Tries','Heaps / priority queues','Backtracking','Graphs (BFS / DFS)','1-D dynamic programming','2-D dynamic programming','Greedy','Intervals','Bit manipulation','Behavioral answers in STAR format','System design basics'];
 
-/* Starter plan: placeholder codes (3xx / 4xx) where the exact UofL code is not confirmed. Import the catalog text to replace it. */
+/* Starter plan: the official Speed School CSE BS flight plan for 2026–27 (124 credits). Course list only; a student's own
+   progress and grades come from uploading their advisor's flight plan spreadsheet, read on their device. */
 const STARTER=[
- [1,'Fall','CSE 130','Introduction to Programming (C/C++)',3],[1,'Fall','MATH 205','Calculus I',4],[1,'Fall','ENGR 101','Introduction to Engineering',2],[1,'Fall','ENGL 101','Introduction to College Writing',3],[1,'Fall','GEN ED','Social & Behavioral Sciences',3],
- [1,'Spring','CSE 220','Object-Oriented Programming (Java)',3],[1,'Spring','MATH 206','Calculus II',4],[1,'Spring','ENGL 102','Intermediate College Writing',3],[1,'Spring','PHYS 298','Physics I (Mechanics)',4],[1,'Spring','ENGR 102','Engineering Methods & Tools',3],
- [2,'Fall','CSE 3xx','Data Structures',3],[2,'Fall','CSE 3xx','Discrete Structures',3],[2,'Fall','ENGR 201','Calculus III',4],[2,'Fall','PHYS 299','Physics II (Electricity & Magnetism)',4],[2,'Fall','GEN ED','Arts & Humanities',3],
- [2,'Spring','CSE 3xx','Digital Logic Design',4],[2,'Spring','CSE 3xx','Algorithms',3],[2,'Spring','ENGR 205','Differential Equations',3],[2,'Spring','MATH 3xx','Linear Algebra',3],[2,'Spring','GEN ED','Cardinal Core elective',3],
- [2,'Summer','CO-OP','Co-op rotation I',0],
- [3,'Fall','CSE 3xx','Computer Organization & Architecture',3],[3,'Fall','CSE 3xx','Software Engineering',3],[3,'Fall','MATH 3xx','Probability & Statistics',3],[3,'Fall','GEN ED','Arts & Humanities',3],[3,'Fall','CSE 3xx','Theory of Computation',3],
- [3,'Spring','CO-OP','Co-op rotation II',0],[3,'Summer','CO-OP','Co-op rotation III',0],
- [4,'Fall','CSE 4xx','Operating Systems',3],[4,'Fall','CSE 4xx','Computer Networks',3],[4,'Fall','CSE ELEC','Technical elective',3],[4,'Fall','CSE ELEC','Technical elective',3],[4,'Fall','GEN ED','Social & Behavioral Sciences',3],
- [4,'Spring','CSE 4xx','Database Systems',3],[4,'Spring','CSE 4xx','Senior Capstone Design',3],[4,'Spring','CSE ELEC','Technical elective',3],[4,'Spring','CSE ELEC','Technical elective',3],[4,'Spring','GEN ED','Cardinal Core elective',3]
+ [1,'Fall','CHEM 201','General Chemistry I',3],[1,'Fall','CHEM 207','Introduction to Chemical Analysis I',1],[1,'Fall','ENGL 101','Introduction to College Writing',3],[1,'Fall','ENGR 101','Engineering Analysis I',4],[1,'Fall','ENGR 110','Engineering Methods, Tools, and Practice I',2],[1,'Fall','GEN ED','General Education Elective',3],
+ [1,'Spring','CSE 130','Introduction to C & C++ Programming Languages',3],[1,'Spring','ENGL 102','Intermediate College Writing',3],[1,'Spring','ENGR 102','Engineering Analysis II',4],[1,'Spring','ENGR 111','Engineering Methods, Tools, and Practice II',2],[1,'Spring','PHYS 295','Introductory Physics Laboratories I',1],[1,'Spring','PHYS 298','Introductory Mechanics, Heat, & Sound',4],
+ [1,'Summer','CSE 220','Object Oriented Program Design with Java',3],[1,'Summer','CSE 310','Discrete Structures',3],[1,'Summer','ENGR 201','Engineering Analysis III',4],[1,'Summer','GEN ED','General Education Elective',3],
+ [2,'Fall','CSE 288','Co-op Seminar',0],[2,'Fall','CSE 235','Computer Systems & Organization',3],[2,'Fall','CSE 302','Data Structures',3],[2,'Fall','CSE 335','Introduction to Database',3],[2,'Fall','ECE 210','Logic Design',3],[2,'Fall','ECE 211','Logic Design Lab',1],[2,'Fall','ENGR 205','Differential Equations for Engineering',2],
+ [2,'Spring','CSE 289','Co-op I',1],
+ [2,'Summer','COMM 111','Introduction to Public Speaking (or COMM 112)',3],[2,'Summer','CSE 350','Introduction to Software Engineering',3],[2,'Summer','ISE 360','Probability & Statistics for Engineers',3],[2,'Summer','GEN ED','General Education Elective',3],
+ [3,'Fall','CSE 389','Co-op II',1],
+ [3,'Spring','CSE 311','Ethics, Social, & Legal Aspects on the Electronic Frontier',3],[3,'Spring','CSE/ECE 412','Introduction to Embedded Systems',3],[3,'Spring','CSE 419','Introduction to Algorithms',3],[3,'Spring','CSE 420','Design of Operating Systems',3],[3,'Spring','CSE 532','Python & Data Analytics',3],[3,'Spring','ENGR 330','Linear Algebra for Engineering',2],
+ [3,'Summer','CSE 489','Co-op III',1],
+ [4,'Fall','CSE 504','Automata Theory',3],[4,'Fall','CSE 525','Microcomputer Design',4],[4,'Fall','CSE 546','Introduction to Machine Learning',3],[4,'Fall','CSE ELEC','CSE Elective',3],[4,'Fall','CSE ELEC','CSE Elective',3],
+ [4,'Spring','CSE 516','Fund. of Computer Comms. & Networks',3],[4,'Spring','CSE ELEC','CSE Elective',3],[4,'Spring','CSE ELEC','CSE Elective',3],[4,'Spring','CSE 596','CSE Capstone',3],[4,'Spring','GEN ED','General Education Elective',3]
 ];
 
 /* ---------- state ---------- */
@@ -659,7 +666,9 @@ function timelineForm(){
 function semCard(){
   if(!hasTimeline()||ui.tlEdit) return timelineForm();
   const id=currentLegId(),r=realOf(id.year,id.term),d=termDates(r.term,r.year),w=weekInfo(d);
-  const courses=state.plan.filter(c=>c.year===id.year&&c.term===id.term);
+  /* this semester's leg, plus anything you're taking now that the plan places in another semester */
+  const inLeg=c=>c.year===id.year&&c.term===id.term;
+  const courses=state.plan.filter(c=>(inLeg(c)&&c.status!=='done')||c.status==='progress').sort((a,b)=>(a.status==='progress'?0:1)-(b.status==='progress'?0:1));
   const cr=courses.reduce((a,c)=>a+c.cr,0);
   const when=w.state==='in'?`Week ${w.week} of ${w.total}`:w.state==='before'?`Starts in ${w.days} day${w.days===1?'':'s'}`:'Ended';
   const row=c=>{
@@ -667,7 +676,7 @@ function semCard(){
       <span class="row" style="gap:4px"><button class="btn small primary" data-act="sem-save" data-id="${c.id}">Save</button><button class="btn small" data-act="sem-cancel">Cancel</button></span></div>`;
     if(ui.semDel===c.id) return `<div class="srow"><span></span><span class="code">${esc(c.code)}</span><span class="title">Delete ${esc(c.title||c.code)} from this semester?</span><span class="row" style="gap:4px"><button class="btn small primary" data-act="sem-delyes" data-id="${c.id}">Delete</button><button class="btn small" data-act="sem-delno">Keep</button></span></div>`;
     return `<div class="srow"><button class="status-btn" data-act="cycle" data-id="${c.id}" title="Tap to change status"><span class="chip ${c.status}">${STATUS_LABEL[c.status]}</span></button>
-      <span class="code">${esc(c.code)}</span><span class="title">${esc(c.title)} <span class="mono muted" style="font-size:.78rem">· ${c.cr} cr${c.grade?' · '+esc(c.grade):''}</span></span>
+      <span class="code">${esc(c.code)}</span><span class="title">${esc(c.title)} <span class="mono muted" style="font-size:.78rem">· ${c.cr} cr${c.grade?' · '+esc(c.grade):''}${inLeg(c)?'':` · plan: ${hasTimeline()?realLabel(c.year,c.term):'Y'+c.year+' '+c.term}`}</span></span>
       <span class="row" style="gap:2px"><button class="btn ghost small" data-act="sem-edit" data-id="${c.id}">Edit</button><button class="btn ghost small" data-act="sem-del" data-id="${c.id}" aria-label="Delete ${esc(c.code)}">✕</button></span></div>`;
   };
   return `<div class="card" style="display:grid;gap:12px">
@@ -736,7 +745,7 @@ function vOverview(){
   return `<section class="panel">
   ${nextClassCard()}
   ${!hasSched?`<div class="card row" style="justify-content:space-between"><span><b>Add your class schedule</b> <span class="muted">to see your next class and room here.</span></span><button class="btn small" data-act="goSched">Set up schedule</button></div>`:''}
-  ${state.starter?`<div class="note"><b>Starter plan loaded.</b> The UofL catalog was unreachable when this app was built, so the plan uses placeholder codes like <span class="mono">CSE 3xx</span>. Open <b>Flight plan → Import from catalog</b> and paste the flight plan text from the <a href="https://catalog.louisville.edu/undergraduate/majors/computer-engineering-science-bs/#flightplantext" target="_blank" rel="noopener">catalog page</a> to load your exact courses.</div>`:''}
+  ${state.starter?`<div class="note"><b>Official 2026–27 flight plan loaded.</b> To fill in what you've completed, your grades and what you're taking now, open <b>Flight plan → Import</b> and upload your advisor's flight plan spreadsheet (.xlsx). It's read on this device only.</div>`:''}
   ${semCard()}
   <div class="gauges">
     <div class="gauge"><span class="label">Credits complete</span><span class="v">${s.done}<small> / ${s.total}</small></span><div class="bar done"><span style="width:${pct(s.done,s.total)}%"></span></div></div>
@@ -802,11 +811,18 @@ function vPlan(){
     </div>
     ${ui.importOpen?`<div class="card" style="display:grid;gap:12px">
       <h3>Import your flight plan</h3>
-      <p class="muted" style="margin:0;font-size:.9rem">Open the <a href="https://catalog.louisville.edu/undergraduate/majors/computer-engineering-science-bs/#flightplantext" target="_blank" rel="noopener">Flight Plan tab in the catalog</a>, select the whole table (year headings included), copy it, and paste it below. Lines like <span class="mono">CSE 130  Introduction to …  3</span> become courses; "Fall", "Spring", "Summer" and "First Year"/"Year 2" headings place them.</p>
+      <div class="row" style="background:var(--sunk);padding:12px;border-radius:6px">
+        <div style="flex:1;min-width:220px"><b>Advisor's flight plan spreadsheet (.xlsx)</b><br><span class="muted" style="font-size:.88rem">Loads every course with what you've completed, your grades, transfer credit and what you're taking now. Read on this device only.</span></div>
+        <label class="btn primary" for="planFile" style="cursor:pointer">Upload .xlsx</label><input id="planFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      </div>
+      ${ui.planLoading?`<p class="muted" style="margin:0">⏳ Reading ${esc(ui.planLoading)}…</p>`:''}
+      ${ui.planErr?`<p class="err">${esc(ui.planErr)}</p>`:''}
+      ${ui.planMeta?`<p style="margin:0">${esc(ui.planMeta)}</p>`:''}
+      <p class="muted" style="margin:0;font-size:.9rem">Or open the <a href="https://catalog.louisville.edu/undergraduate/majors/computer-engineering-science-bs/#flightplantext" target="_blank" rel="noopener">Flight Plan tab in the catalog</a>, select the whole table (year headings included), copy it, and paste it below. Lines like <span class="mono">CSE 130  Introduction to …  3</span> become courses; "Fall", "Spring", "Summer" and "First Year"/"Year 2" headings place them.</p>
       <textarea id="importText" placeholder="First Year&#10;Fall&#10;CSE 130  Introduction to Programming  3&#10;MATH 205  Calculus I  4&#10;…">${esc(ui.importText)}</textarea>
       <div class="row"><button class="btn" data-act="parse">Preview import</button>${prev?`<span class="muted">${prev.length} courses found across ${new Set(prev.map(c=>c.year+c.term)).size} terms.</span>`:''}</div>
-      ${prev&&prev.length?`<div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px">${prev.map(c=>`<div class="course" style="grid-template-columns:84px 76px minmax(0,1fr) auto"><span class="mono muted" style="font-size:.78rem">Y${c.year} ${c.term}</span><span class="code">${esc(c.code)}</span><span class="title">${esc(c.title)}</span><span class="cr">${c.cr} cr</span></div>`).join('')}</div>
-        <div class="row"><button class="btn primary" data-act="applyImport">Replace my plan with these ${prev.length} courses</button><span class="muted" style="font-size:.85rem">Status and grades carry over for matching course codes.</span></div>`:''}
+      ${prev&&prev.length?`<div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px">${prev.map(c=>`<div class="course" style="grid-template-columns:84px 76px minmax(0,1fr) auto"><span class="mono muted" style="font-size:.78rem">Y${c.year} ${c.term}</span><span class="code">${esc(c.code)}</span><span class="title">${esc(c.title)}${c.status&&c.status!=='planned'?` <span class="chip ${c.status}">${STATUS_LABEL[c.status]}${c.grade?' · '+esc(c.grade):c.credit?' · '+esc(c.credit):''}</span>`:''}</span><span class="cr">${c.cr} cr</span></div>`).join('')}</div>
+        <div class="row"><button class="btn primary" data-act="applyImport">Replace my plan with these ${prev.length} courses</button><span class="muted" style="font-size:.85rem">${prev.some(c=>c.status)?'Completed courses and grades come from the spreadsheet; courses you are taking now stay In progress.':'Status and grades carry over for matching course codes.'}</span></div>`:''}
       ${prev&&!prev.length?`<p style="margin:0;color:var(--warn)">No courses found. Make sure the paste includes lines with a course code and a credit number, such as "CSE 130 Introduction to Programming 3".</p>`:''}
     </div>`:''}
     ${years}
@@ -979,6 +995,82 @@ function parsePlan(text){
     if(/co-?op/i.test(line)&&line.length<70&&!/^(complete|prior|before|students)/i.test(line)) out.push({year,term,code:'CO-OP',title:line,cr:0});
   }
   return out;
+}
+
+/* ---------- advisor flight plan spreadsheet (.xlsx) ---------- */
+/* An .xlsx is a zip of XML: JSZip opens it, DOMParser reads the cells. Nothing leaves the device. */
+function loadJSZip(){
+  if(window.JSZip) return Promise.resolve(window.JSZip);
+  const js=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=()=>res(window.JSZip);s.onerror=rej;document.head.appendChild(s)});
+  return js('vendor/jszip/jszip.min.js').catch(()=>js('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'));
+}
+async function xlsxSheets(buf){
+  const JSZip=await loadJSZip();const zip=await JSZip.loadAsync(buf);
+  const xml=async p=>{const f=zip.file(p);return f?new DOMParser().parseFromString(await f.async('string'),'application/xml'):null};
+  const ssDoc=await xml('xl/sharedStrings.xml');
+  const strings=ssDoc?[...ssDoc.getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
+  const wb=await xml('xl/workbook.xml'),rels=await xml('xl/_rels/workbook.xml.rels');
+  const target={};if(rels) for(const r of rels.getElementsByTagName('Relationship')) target[r.getAttribute('Id')]=r.getAttribute('Target');
+  const out=[];
+  for(const s of wb?wb.getElementsByTagName('sheet'):[]){
+    const rid=s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    let p=target[rid]||'';p=p.replace(/^\/?xl\//,'').replace(/^\//,'');const doc=await xml('xl/'+p);if(!doc) continue;
+    const rows=[];
+    for(const row of doc.getElementsByTagName('row')){
+      const r={};
+      for(const c of row.getElementsByTagName('c')){
+        const ref=c.getAttribute('r')||'',col=ref.replace(/\d+/g,''),t=c.getAttribute('t');
+        const v=c.getElementsByTagName('v')[0],is=c.getElementsByTagName('is')[0];
+        let val=t==='s'&&v?strings[+v.textContent]:t==='inlineStr'&&is?is.textContent:v?v.textContent:'';
+        val=String(val??'').replace(/\s+/g,' ').trim();if(val) r[col]=val;
+      }
+      rows.push(r);
+    }
+    out.push({name:s.getAttribute('name'),hidden:s.getAttribute('state')==='hidden',rows});
+  }
+  return out;
+}
+/* The term you're in now, or the next one during a break, from the semester dates */
+function termNowOrNext(){
+  const t=today(),y=new Date().getFullYear();
+  for(const yy of [y-1,y,y+1]) for(const term of CAL){const d=termDates(term,yy);if(d.end>=t) return {term,year:yy}}
+  return {term:'Fall',year:y+1};
+}
+/* Reads the advisor sheet: "Fall 1" / "Spring 1" / "Summer 1" headings, then Subj | Nbr | Course | Cr | Earn | Grade | Sem | Notes */
+function parsePlanSheet(sheets){
+  const sheet=sheets.find(s=>!s.hidden&&s.rows.some(r=>/^subj/i.test(r.A||'')&&/^cr$/i.test(r.D||'')))||sheets.find(s=>s.rows.some(r=>/^(Fall|Spring|Summer)\s+\d$/i.test(r.A||'')));
+  if(!sheet) return {items:[],meta:''};
+  const now=termNowOrNext(),nowCode={Spring:'S',Summer:'U',Fall:'F'}[now.term]+String(now.year).slice(2);
+  const CREDIT=/^(P|CT|AT|BT|S|CR|TR|T)$/i;
+  let year=0,term=null,prev=null,total='',earned='';const items=[];
+  for(const r of sheet.rows){
+    const A=r.A||'';
+    const h=A.match(/^(Fall|Spring|Summer)\s+(\d)$/i);
+    if(h){term=h[1][0].toUpperCase()+h[1].slice(1).toLowerCase();year=+h[2];continue}
+    if(/^program courses/i.test(A)){total=r.D||'';earned=r.E||'';break}
+    if(/^general education requirements/i.test(A)) break;
+    if(!term) continue;
+    if(/^or$/i.test(A)&&prev&&r.B){prev.title+=` (or ${prev.code.split(' ')[0]} ${r.B})`;continue}
+    if(!A||!r.B||r.D===undefined||!/^\d+(\.\d+)?$/.test(r.D)) continue;
+    const subj=A.toUpperCase(),nbr=String(r.B).toUpperCase();
+    const isGen=/^X+$/.test(subj),isElec=/^X+$/.test(nbr);
+    const code=isGen?'GEN ED':isElec?subj+' ELEC':subj+' '+nbr;
+    let title=String(r.C||'').replace(/\s*\([^)]*\)/g,'').replace(/\s+/g,' ').trim();
+    if(isGen) title=title.replace(/^General Education Elective:?\s*/i,'Gen Ed elective: ').replace(/:\s*$/,'')||'General Education Elective';
+    if(isElec) title=title.replace(/:\s*$/,'')||'Elective';
+    const note=String(r.H||'').trim(),alt=/^[A-Z]{2,4}\s?\d{3}[A-Z]?$/i.test(note)?note.toUpperCase().replace(/^([A-Z]+)\s?/,'$1 '):'';
+    if(alt) title+=` (taken as ${alt})`;
+    const g=String(r.F||'').trim().toUpperCase(),earn=+(r.E||0),sem=String(r.G||'').trim().toUpperCase();
+    let status='planned',grade='',credit='';
+    if(GRADES[g]!==undefined){status='done';grade=g}
+    else if(g&&CREDIT.test(g)){status='done';credit=g}
+    else if(earn>0){status='done'}
+    else if(sem&&sem===nowCode){status='progress'}
+    prev={year,term,code,title,cr:+r.D,status,grade,credit,alt};items.push(prev);
+  }
+  const done=items.filter(c=>c.status==='done').reduce((a,c)=>a+c.cr,0);
+  const meta=`${items.length} courses · ${items.reduce((a,c)=>a+c.cr,0)} credits in the plan${total?` (sheet total ${total})`:''} · ${done} credits completed${earned?` (sheet: ${earned} earned)`:''} · ${items.filter(c=>c.status==='progress').length} marked for ${now.term} ${now.year}.`;
+  return {items,meta};
 }
 
 /* ---------- grades: exams per course, course average, semester average ---------- */
@@ -1404,6 +1496,7 @@ function vSchedule(){
         <label class="li" style="cursor:pointer"><input type="checkbox" id="s-replace" style="margin-top:4px"><span>Replace the classes already saved in that semester</span></label>
         ${P.dates?`<label class="li" style="cursor:pointer"><input type="checkbox" id="s-dates" checked style="margin-top:4px;accent-color:var(--done)"><span>Use the meeting dates <b>${fmtDay(P.dates.start)} – ${fmtDay(P.dates.end)}, ${P.dates.end.slice(0,4)}</b> as this semester's start and end</span></label>`:''}
         ${hasTimeline()?`<label class="li" style="cursor:pointer"><input type="checkbox" id="s-addplan" checked style="margin-top:4px;accent-color:var(--done)"><span>Add these courses to my flight plan for this semester${Object.keys(P.units||{}).length?' with their credits':''}, so they show in <b>This semester</b> and <b>Grades</b></span></label>`
+          +`<label class="li" style="cursor:pointer"><input type="checkbox" id="s-prune" style="margin-top:4px;accent-color:var(--done)"><span>Remove other courses from this semester that are still <b>Planned</b> and aren't in this schedule (courses in progress, done, or with scores are kept)</span></label>`
           :`<label class="li" style="cursor:pointer"><input type="checkbox" id="s-mark" checked style="margin-top:4px;accent-color:var(--done)"><span>Mark these courses <b>In progress</b> in my flight plan</span></label>`}
         <div class="row"><button class="btn primary" data-act="s-apply">Save ${P.classes.length} class${P.classes.length===1?'':'es'}</button></div>`:''}
     </div>`;
@@ -1465,7 +1558,7 @@ function schedClick(el){
       term.classes=document.getElementById('s-replace').checked?add:mergeClasses(term.classes.concat(add));
       const chk=id=>{const e=document.getElementById(id);return !!(e&&e.checked)};
       const [ky,kt]=key.split('-');
-      let n=0,added=0,datesSet=false;
+      let n=0,added=0,datesSet=false,pruned=0;
       if(P.dates&&chk('s-dates')){state.timeline.dates[kt+' '+ky]={start:P.dates.start,end:P.dates.end};datesSet=true}
       if(chk('s-mark')) n=markPlan(add);
       if(chk('s-addplan')&&hasTimeline()){
@@ -1474,13 +1567,23 @@ function schedClick(el){
           const cur=currentLegId(),isCur=cur.year===leg.year&&cur.term===leg.term;
           const seen=new Set();
           for(const c of add){const code=c.code.replace(/\s+/g,' ').toUpperCase();if(seen.has(code)||code==='CLASS') continue;seen.add(code);
-            const ex=state.plan.find(p=>p.year===leg.year&&p.term===leg.term&&p.code.replace(/\s+/g,' ').toUpperCase()===code);
+            /* the plan may place this course in another semester (you're ahead or behind it): use that row, not a copy */
+            const same=p=>p.code.replace(/\s+/g,' ').toUpperCase()===code;
+            /* ...or a plan course you're covering with this one, e.g. "ENGR 102 … (taken as MATH 206)" */
+            const sub=p=>p.status!=='done'&&p.title.toUpperCase().replace(/\s+/g,' ').includes('(TAKEN AS '+code+')');
+            const ex=state.plan.find(p=>same(p)&&p.year===leg.year&&p.term===leg.term)||state.plan.find(p=>same(p)&&p.status!=='done')||state.plan.find(sub);
             if(ex){if(ex.status==='planned'){ex.status=isCur?'progress':'planned'}if(P.units&&P.units[c.code])ex.cr=P.units[c.code];if(isCur&&ex.status!=='done')ex.status='progress';n++}
             else{state.plan.push({id:uid(),year:leg.year,term:leg.term,code,title:c.title||code,cr:(P.units&&P.units[c.code])!=null?P.units[c.code]:3,status:isCur?'progress':'planned',grade:''});added++}}
+          /* Courses the plan expected this semester but the real schedule doesn't have: drop them if untouched */
+          if(chk('s-prune')){
+            const before=state.plan.length;
+            state.plan=state.plan.filter(p=>!(p.year===leg.year&&p.term===leg.term&&p.status==='planned'&&!seen.has(p.code.replace(/\s+/g,' ').toUpperCase())&&!(state.grades[p.id]&&state.grades[p.id].items&&state.grades[p.id].items.length)));
+            pruned=before-state.plan.length;
+          }
         }
       }
       S.active=key;U.preview=null;U.text='';U.importOpen=false;
-      U.msg=`Saved ${add.length} class${add.length===1?'':'es'} to ${term.label}.`+(added?` Added ${added} course${added===1?'':'s'} to your flight plan.`:'')+(n?` ${n} course${n===1?' was':'s were'} already in your plan and updated.`:'')+(datesSet?` Semester dates set to ${fmtDay(P.dates.start)} – ${fmtDay(P.dates.end)}.`:'');
+      U.msg=`Saved ${add.length} class${add.length===1?'':'es'} to ${term.label}.`+(added?` Added ${added} course${added===1?'':'s'} to your flight plan.`:'')+(n?` ${n} course${n===1?' was':'s were'} already in your plan and updated.`:'')+(pruned?` Removed ${pruned} planned course${pruned===1?'':'s'} that ${pruned===1?"isn't":"aren't"} in this schedule.`:'')+(datesSet?` Semester dates set to ${fmtDay(P.dates.start)} – ${fmtDay(P.dates.end)}.`:'');
       persist();break;}
     case 's-add':if(!T){const g=guessTerm();S.active=ensureTerm(g.term,g.year);persist()}U.form={id:null,code:'',title:'',kind:'Lecture',start:'09:00',end:'09:50',room:'',instructor:'',days:[]};U.err='';U.importOpen=false;break;
     case 's-edit':{const c=T&&T.classes.find(x=>x.id===id);if(c){U.form={...c,days:[...c.days]};U.err='';U.importOpen=false;window.scrollTo(0,0)}break}
@@ -1956,9 +2059,27 @@ app.addEventListener('click',e=>{
     case 'addYear':{const y=Math.max(4,...state.plan.map(c=>c.year))+1;state.plan.push({id:uid(),year:y,term:'Fall',code:'NEW 100',title:'New course',cr:3,status:'planned',grade:''});persist();render();break}
     case 'del':state.plan=state.plan.filter(c=>c.id!==id);delete state.grades[id];persist();render();break;
     case 'parse':ui.importText=document.getElementById('importText').value;ui.importPreview=parsePlan(ui.importText);render();break;
-    case 'applyImport':{const m=matchOld(ui.importPreview,state.plan);
-      state.plan=ui.importPreview.map((c,i)=>{const o=m[i];return {id:o?o.id:uid(),...c,status:o?o.status:'planned',grade:o?o.grade:''}});
-      state.starter=false;ui.importPreview=null;ui.importText='';ui.importOpen=false;persist();render();break}
+    case 'applyImport':{const P=ui.importPreview,fromSheet=P.some(c=>c.status);
+      const n=s=>String(s).replace(/\s+/g,' ').toUpperCase();
+      let m;const used=new Set();
+      if(fromSheet){
+        /* Pair each row with your current one: a class you're taking first, then the same semester, then any.
+           A row taken as a substitute (ENGR 102 taken as MATH 206) also pairs with the substitute's row. */
+        m=P.map(c=>{const cands=state.plan.filter(o=>!used.has(o)&&(n(o.code)===n(c.code)||(c.alt&&n(o.code)===n(c.alt))));
+          const o=cands.find(o=>o.status==='progress')||cands.find(o=>o.year===c.year&&o.term===c.term)||cands[0]||null;if(o)used.add(o);return o});
+        /* leftover copies of a course the new plan already has are duplicates: drop them */
+        const codes=new Set(P.flatMap(c=>[n(c.code)].concat(c.alt?[n(c.alt)]:[])).filter(k=>!/ ELEC$|^GEN ED$/.test(k)));
+        state.plan.forEach(o=>{if(!used.has(o)&&codes.has(n(o.code))&&o.status!=='progress')used.add(o)});
+      }else{m=matchOld(P,state.plan);m.forEach(o=>o&&used.add(o));
+        P.forEach((c,i)=>{if(!m[i]&&c.alt){const o=state.plan.find(o=>!used.has(o)&&n(o.code)===n(c.alt));if(o){m[i]=o;used.add(o)}}});}
+      const next=P.map((c,i)=>{const o=m[i];
+        let status=o?o.status:'planned',grade=o?o.grade:'';
+        if(fromSheet){status=c.status||'planned';grade=c.grade||'';if(status==='planned'&&o&&o.status==='progress')status='progress'}
+        return {id:o?o.id:uid(),year:c.year,term:c.term,code:c.code,title:c.title,cr:c.cr,status,grade}});
+      /* never lose a class you're taking: keep in-progress rows the new plan doesn't have */
+      const keep=state.plan.filter(o=>o.status==='progress'&&!used.has(o));
+      state.plan=next.concat(keep);
+      state.starter=false;ui.importPreview=null;ui.importText='';ui.importOpen=false;ui.planMeta='';persist();render();break}
     case 'askReset':ui.confirmReset=true;render();break;
     case 'cancelReset':ui.confirmReset=false;render();break;
     case 'doReset':{const p=starterPlan(),m=matchOld(p,state.plan);p.forEach((c,i)=>{if(m[i])c.id=m[i].id});state.plan=p}state.starter=true;ui.confirmReset=false;persist();render();break;
@@ -1983,6 +2104,15 @@ app.addEventListener('click',e=>{
 });
 app.addEventListener('change',e=>{
   const el=e.target;
+  if(el.id==='planFile'){
+    const f=el.files&&el.files[0];if(!f) return;el.value='';
+    ui.planErr='';ui.planMeta='';ui.planLoading=f.name;render();
+    f.arrayBuffer().then(xlsxSheets).then(sh=>{const r=parsePlanSheet(sh);ui.planLoading='';
+      if(!r.items.length){ui.planErr='No courses found. The spreadsheet needs a sheet with Fall 1 / Spring 1 headings and Subj, Nbr, Course and Cr columns.';ui.importPreview=null}
+      else{ui.importPreview=r.items;ui.planMeta=r.meta}
+      render()}).catch(()=>{ui.planLoading='';ui.planErr='Could not read that file. Make sure it is an .xlsx spreadsheet (not .xls or .csv).';render()});
+    return;
+  }
   if(el.id==='schedFile'){
     const f=el.files&&el.files[0];if(!f) return;
     const U=ui.sched;U.fileErr='';
@@ -2013,6 +2143,23 @@ app.addEventListener('change',e=>{
   persist(); if(f==='grade'||f==='cr') render();
 });
 
+/* Live updates in the Android app: its launcher loads the newest page from GitHub Pages at each start.
+   While the app stays open, notice a newer page and offer a one-tap refresh. */
+if(window.Capacitor){
+  const UPD='https://phuongnguyen210295.github.io/cse-flight-deck/index.html';
+  const sig=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h};
+  let last=0,shown=false;
+  const showUpdate=()=>{if(shown)return;shown=true;const b=document.createElement('div');b.className='updbar';
+    b.innerHTML='<span>A new version of the app is ready.</span><button class="btn primary small" type="button">Refresh</button>';
+    b.querySelector('button').addEventListener('click',()=>location.reload());document.body.appendChild(b)};
+  const check=async()=>{if(Date.now()-last<10*60*1000)return;last=Date.now();
+    try{const running=localStorage.getItem('fd-app-running');if(!running)return;
+      const r=await fetch(UPD+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();
+      if(!t.includes('<title>CSE Flight Deck</title>')||t.length<50000)return;
+      if(String(sig(t))!==running){try{localStorage.setItem('fd-app-html',t)}catch(e){}showUpdate()}}catch(e){}};
+  setTimeout(check,5000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
+}
 app.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.dt==='ovDone') ui.ovDone=e.target.open},true);
 app.addEventListener('keydown',e=>{
   if(e.key!=='Enter') return;const id=e.target.id||'';
