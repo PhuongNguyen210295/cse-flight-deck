@@ -743,6 +743,7 @@ function vOverview(){
   const track=TRACKS.find(t=>t.id===state.career.track);
   const hasSched=Object.values(state.schedule.terms).some(t=>t.classes.length);
   return `<section class="panel">
+  ${ui.syncBanner?`<div class="note row" style="justify-content:space-between"><span><b>Your schedule was updated from Claude.</b></span><button class="btn small" data-act="goSched">See what changed</button></div>`:''}
   ${nextClassCard()}
   ${!hasSched?`<div class="card row" style="justify-content:space-between"><span><b>Add your class schedule</b> <span class="muted">to see your next class and room here.</span></span><button class="btn small" data-act="goSched">Set up schedule</button></div>`:''}
   ${state.starter?`<div class="note"><b>Official 2026–27 flight plan loaded.</b> To fill in what you've completed, your grades and what you're taking now, open <b>Flight plan → Import</b> and upload your advisor's flight plan spreadsheet (.xlsx). It's read on this device only.</div>`:''}
@@ -1474,6 +1475,7 @@ function vSchedule(){
     </div>
   </div>`;
   if(U.msg) h+=`<div class="note">${esc(U.msg)}</div>`;
+  if(!IS_ARTIFACT) h+=syncCard();
   if(U.newOpen) h+=`<div class="card row"><span class="label">New semester</span><div class="field">${termSelect('sn-term',g.term)}</div><div class="field"><input id="sn-year" type="number" min="2020" max="2040" value="${g.year}" style="width:100px" aria-label="Year"></div><button class="btn primary small" data-act="s-createterm">Create</button><button class="btn small" data-act="s-newterm">Cancel</button></div>`;
   if(U.importOpen){
     const P=U.preview;
@@ -1550,6 +1552,12 @@ function schedClick(el){
   U.msg='';
   switch(a){
     case 's-import':U.importOpen=!U.importOpen;U.form=null;break;
+    case 's-synccon':{const v=(document.getElementById('syncCode').value||'').trim().replace(/^.*gist\.github\.com\/[^/]+\//,'').replace(/[^0-9a-f]/gi,'');
+      if(!/^[0-9a-f]{20,40}$/i.test(v)){ui.syncErr='That doesn\u2019t look like a sync code. Copy the whole code Claude gave you.';break}
+      ui.syncErr='';try{localStorage.setItem(SYNC_KEY,v.toLowerCase());localStorage.removeItem(SYNC_LAST)}catch(e){}
+      ui.syncStatus='Connected. Checking for your schedule…';render();syncCheck(true);return;}
+    case 's-syncnow':syncCheck(true);return;
+    case 's-syncoff':try{localStorage.removeItem(SYNC_KEY);localStorage.removeItem(SYNC_LAST)}catch(e){}ui.syncStatus='';break;
     case 's-newterm':U.newOpen=!U.newOpen;break;
     case 's-createterm':{const t=document.getElementById('sn-term').value,y=+document.getElementById('sn-year').value;if(y<2000||y>2100)return;S.active=ensureTerm(t,y);U.newOpen=false;persist();break}
     case 's-preview':U.text=document.getElementById('schedText').value;U.preview=readSchedule(U.text);U.target=pickTarget(U.preview);break;
@@ -1557,37 +1565,9 @@ function schedClick(el){
       const P=U.preview;if(!P||!P.classes.length) return;
       let key=document.getElementById('schedTarget').value;
       if(key==='new'){const t=document.getElementById('sn2-term').value,y=+document.getElementById('sn2-year').value;if(y<2000||y>2100)return;key=ensureTerm(t,y)}
-      const term=S.terms[key];
-      const add=P.classes.map(c=>normClass({...c,id:uid()}));
-      term.classes=document.getElementById('s-replace').checked?add:mergeClasses(term.classes.concat(add));
       const chk=id=>{const e=document.getElementById(id);return !!(e&&e.checked)};
-      const [ky,kt]=key.split('-');
-      let n=0,added=0,datesSet=false,pruned=0;
-      if(P.dates&&chk('s-dates')){state.timeline.dates[kt+' '+ky]={start:P.dates.start,end:P.dates.end};datesSet=true}
-      if(chk('s-mark')) n=markPlan(add);
-      if(chk('s-addplan')&&hasTimeline()){
-        const leg=legForReal(kt,+ky);
-        if(leg){
-          const cur=currentLegId(),isCur=cur.year===leg.year&&cur.term===leg.term;
-          const seen=new Set();
-          for(const c of add){const code=c.code.replace(/\s+/g,' ').toUpperCase();if(seen.has(code)||code==='CLASS') continue;seen.add(code);
-            /* the plan may place this course in another semester (you're ahead or behind it): use that row, not a copy */
-            const same=p=>p.code.replace(/\s+/g,' ').toUpperCase()===code;
-            /* ...or a plan course you're covering with this one, e.g. "ENGR 102 … (taken as MATH 206)" */
-            const sub=p=>p.status!=='done'&&p.title.toUpperCase().replace(/\s+/g,' ').includes('(TAKEN AS '+code+')');
-            const ex=state.plan.find(p=>same(p)&&p.year===leg.year&&p.term===leg.term)||state.plan.find(p=>same(p)&&p.status!=='done')||state.plan.find(sub);
-            if(ex){if(ex.status==='planned'){ex.status=isCur?'progress':'planned'}if(P.units&&P.units[c.code])ex.cr=P.units[c.code];if(isCur&&ex.status!=='done')ex.status='progress';n++}
-            else{state.plan.push({id:uid(),year:leg.year,term:leg.term,code,title:c.title||code,cr:(P.units&&P.units[c.code])!=null?P.units[c.code]:3,status:isCur?'progress':'planned',grade:''});added++}}
-          /* Courses the plan expected this semester but the real schedule doesn't have: drop them if untouched */
-          if(chk('s-prune')){
-            const before=state.plan.length;
-            state.plan=state.plan.filter(p=>!(p.year===leg.year&&p.term===leg.term&&p.status==='planned'&&!seen.has(p.code.replace(/\s+/g,' ').toUpperCase())&&!(state.grades[p.id]&&state.grades[p.id].items&&state.grades[p.id].items.length)));
-            pruned=before-state.plan.length;
-          }
-        }
-      }
-      S.active=key;U.preview=null;U.text='';U.importOpen=false;
-      U.msg=`Saved ${add.length} class${add.length===1?'':'es'} to ${term.label}.`+(added?` Added ${added} course${added===1?'':'s'} to your flight plan.`:'')+(n?` ${n} course${n===1?' was':'s were'} already in your plan and updated.`:'')+(pruned?` Removed ${pruned} planned course${pruned===1?'':'s'} that ${pruned===1?"isn't":"aren't"} in this schedule.`:'')+(datesSet?` Semester dates set to ${fmtDay(P.dates.start)} – ${fmtDay(P.dates.end)}.`:'');
+      U.msg=applySchedule(P,key,{replace:chk('s-replace'),dates:chk('s-dates'),mark:chk('s-mark'),addplan:chk('s-addplan'),prune:chk('s-prune')});
+      U.preview=null;U.text='';U.importOpen=false;
       persist();break;}
     case 's-add':if(!T){const g=guessTerm();S.active=ensureTerm(g.term,g.year);persist()}U.form={id:null,code:'',title:'',kind:'Lecture',start:'09:00',end:'09:50',room:'',instructor:'',days:[]};U.err='';U.importOpen=false;break;
     case 's-edit':{const c=T&&T.classes.find(x=>x.id===id);if(c){U.form={...c,days:[...c.days]};U.err='';U.importOpen=false;window.scrollTo(0,0)}break}
@@ -1610,6 +1590,90 @@ function schedClick(el){
     default:return;
   }
   render();
+}
+/* Save an imported schedule P ({classes, units, dates}) into semester key ("2027-Spring"). Shared by Import and Sync from Claude.
+   opt: replace (drop the semester's saved classes first), dates (use P.dates), mark (old in-progress marking),
+   addplan (link to the flight plan), prune (drop untouched planned rows), dropCodes (codes to set back to Planned). */
+function applySchedule(P,key,opt){
+  const S=state.schedule;
+  const [ky,kt]=key.split('-');
+  if(!S.terms[key]) ensureTerm(kt,+ky);
+  const term=S.terms[key];
+  const add=P.classes.map(c=>normClass({...c,id:uid()}));
+  term.classes=opt.replace?add:mergeClasses(term.classes.concat(add));
+  let n=0,added=0,datesSet=false,pruned=0,dropped=0;
+  if(P.dates&&opt.dates){state.timeline.dates[kt+' '+ky]={start:P.dates.start,end:P.dates.end};datesSet=true}
+  if(opt.mark) n=markPlan(add);
+  if(opt.addplan&&hasTimeline()){
+    const leg=legForReal(kt,+ky);
+    if(leg){
+      const cur=currentLegId(),isCur=cur.year===leg.year&&cur.term===leg.term;
+      const seen=new Set();
+      for(const c of add){const code=c.code.replace(/\s+/g,' ').toUpperCase();if(seen.has(code)||code==='CLASS') continue;seen.add(code);
+        /* the plan may place this course in another semester (you're ahead or behind it): use that row, not a copy */
+        const same=p=>p.code.replace(/\s+/g,' ').toUpperCase()===code;
+        /* ...or a plan course you're covering with this one, e.g. "ENGR 102 … (taken as MATH 206)" */
+        const sub=p=>p.status!=='done'&&p.title.toUpperCase().replace(/\s+/g,' ').includes('(TAKEN AS '+code+')');
+        const ex=state.plan.find(p=>same(p)&&p.year===leg.year&&p.term===leg.term)||state.plan.find(p=>same(p)&&p.status!=='done')||state.plan.find(sub);
+        if(ex){if(ex.status==='planned'){ex.status=isCur?'progress':'planned'}if(P.units&&P.units[c.code])ex.cr=P.units[c.code];if(isCur&&ex.status!=='done')ex.status='progress';n++}
+        else{state.plan.push({id:uid(),year:leg.year,term:leg.term,code,title:c.title||code,cr:(P.units&&P.units[c.code])!=null?P.units[c.code]:3,status:isCur?'progress':'planned',grade:''});added++}}
+      /* a class that left the schedule (dropped or swapped out) goes back to Planned */
+      for(const code of opt.dropCodes||[]){if(seen.has(code)) continue;
+        const p=state.plan.find(p=>p.status==='progress'&&(p.code.replace(/\s+/g,' ').toUpperCase()===code||p.title.toUpperCase().includes('(TAKEN AS '+code+')')));
+        if(p){p.status='planned';dropped++}}
+      /* Courses the plan expected this semester but the real schedule doesn't have: drop them if untouched */
+      if(opt.prune){
+        const before=state.plan.length;
+        state.plan=state.plan.filter(p=>!(p.year===leg.year&&p.term===leg.term&&p.status==='planned'&&!seen.has(p.code.replace(/\s+/g,' ').toUpperCase())&&!(state.grades[p.id]&&state.grades[p.id].items&&state.grades[p.id].items.length)));
+        pruned=before-state.plan.length;
+      }
+    }
+  }
+  S.active=key;
+  return `Saved ${add.length} class${add.length===1?'':'es'} to ${term.label}.`+(added?` Added ${added} course${added===1?'':'s'} to your flight plan.`:'')+(n?` ${n} course${n===1?' was':'s were'} already in your plan and updated.`:'')+(dropped?` ${dropped} course${dropped===1?' is':'s are'} no longer on your schedule and went back to Planned.`:'')+(pruned?` Removed ${pruned} planned course${pruned===1?'':'s'} that ${pruned===1?"isn't":"aren't"} in this schedule.`:'')+(datesSet?` Semester dates set to ${fmtDay(P.dates.start)} – ${fmtDay(P.dates.end)}.`:'');
+}
+
+/* ---- Sync from Claude: pull a schedule Claude keeps in a private (secret) gist on the user's GitHub account ----
+   The sync code (gist id) lives only on this device; the public app code never contains it. */
+const SYNC_KEY='fd-sync-id',SYNC_LAST='fd-sync-last';
+const syncId=()=>{try{return localStorage.getItem(SYNC_KEY)||''}catch(e){return ''}};
+let syncBusy=false;
+async function syncCheck(manual){
+  const id=syncId();if(!id||syncBusy) return;
+  syncBusy=true;ui.syncStatus=manual?'Checking…':ui.syncStatus;if(manual)render();
+  try{
+    const r=await fetch(`https://api.github.com/gists/${id}`,{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+    if(!r.ok) throw new Error(r.status===404?'Sync code not found. Check it, or ask Claude for a new one.':'GitHub answered '+r.status+'.');
+    const g=await r.json();const f=g.files&&(g.files['cse-schedule.json']||Object.values(g.files)[0]);
+    if(!f) throw new Error('The sync file is empty.');
+    let raw=f.content;if(f.truncated&&f.raw_url) raw=await (await fetch(f.raw_url,{cache:'no-store'})).text();
+    const d=JSON.parse(raw);
+    if(!d||!Array.isArray(d.classes)||!/^(Spring|Summer|Fall)$/.test(d.term)||!(+d.year>2000)) throw new Error('The sync file is not a schedule.');
+    let last={};try{last=JSON.parse(localStorage.getItem(SYNC_LAST)||'{}')}catch(e){}
+    const ver=String(d.version||g.updated_at||'');
+    if(ver&&ver===last.version){ui.syncStatus=`Up to date · ${d.term} ${d.year} · checked ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`;return}
+    const classes=d.classes.map(c=>({code:String(c.code||'').toUpperCase(),title:String(c.title||''),kind:String(c.kind||''),days:(c.days||[]).map(Number),start:String(c.start||''),end:String(c.end||''),room:String(c.room||''),instructor:String(c.instructor||'')})).filter(c=>c.code&&c.days.length&&/^\d{2}:\d{2}$/.test(c.start)&&/^\d{2}:\d{2}$/.test(c.end));
+    const units={};d.classes.forEach(c=>{if(c.units!=null&&isFinite(+c.units))units[String(c.code).toUpperCase()]=Math.round(+c.units)});
+    const key=termKey(d.term,+d.year);
+    const now=new Set(classes.map(c=>c.code.replace(/\s+/g,' ')));
+    const dropCodes=(last.term===key&&Array.isArray(last.codes)?last.codes:[]).filter(c=>!now.has(c));
+    const msg=applySchedule({classes,units,dates:d.dates&&d.dates.start&&d.dates.end?d.dates:null},key,{replace:true,dates:true,addplan:true,dropCodes});
+    try{localStorage.setItem(SYNC_LAST,JSON.stringify({version:ver,term:key,codes:[...now],at:Date.now()}))}catch(e){}
+    persist();
+    ui.sched.msg='Updated from Claude'+(d.note?` (${d.note})`:'')+'. '+msg;
+    ui.syncStatus=`Updated ${new Date().toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${d.term} ${d.year}`;
+    if(ui.tab!=='schedule'){ui.syncBanner=true}
+  }catch(e){ui.syncStatus=(e&&e.message)||'Could not reach GitHub. It will try again next time the app opens.'}
+  finally{syncBusy=false;render()}
+}
+function syncCard(){
+  const id=syncId();
+  if(!id) return `<div class="card" style="display:grid;gap:8px"><h3>Sync from Claude</h3>
+    <p class="muted" style="margin:0;font-size:.9rem">Paste the sync code Claude gave you. After that, when you ask Claude to update your schedule, the app updates itself the next time you open it.</p>
+    <div class="row"><input id="syncCode" placeholder="Sync code" autocomplete="off" style="flex:1;min-width:200px;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--surface);font-family:var(--f-mono)"><button class="btn primary" data-act="s-synccon">Connect</button></div>
+    ${ui.syncErr?`<p class="err">${esc(ui.syncErr)}</p>`:''}</div>`;
+  return `<div class="card row" style="justify-content:space-between"><div style="display:grid;gap:2px"><b>Sync from Claude is on</b><span class="muted" style="font-size:.85rem">${esc(ui.syncStatus||'Checks for updates each time the app opens.')}</span></div>
+    <span class="row" style="gap:4px"><button class="btn small" data-act="s-syncnow">Check now</button><button class="btn small ghost" data-act="s-syncoff">Disconnect</button></span></div>`;
 }
 function pickTarget(P){
   const t=P&&P.term;if(t){const k=termKey(t.term,t.year);return state.schedule.terms[k]?k:'new'}
@@ -2088,7 +2152,7 @@ app.addEventListener('click',e=>{
     case 'cancelReset':ui.confirmReset=false;render();break;
     case 'doReset':{const p=starterPlan(),m=matchOld(p,state.plan);p.forEach((c,i)=>{if(m[i])c.id=m[i].id});state.plan=p}state.starter=true;ui.confirmReset=false;persist();render();break;
     case 'topic':state.topic=id;ui.reveal=false;ui.cardKey=null;persist();render();break;
-    case 'goSched':setTab('schedule');break;
+    case 'goSched':ui.syncBanner=false;setTab('schedule');break;
     case 'goTopic':state.topic=id;ui.reveal=false;ui.cardKey=null;persist();setTab('study');break;
     case 'reveal':ui.reveal=true;render();break;
     case 'skip':{const t=TOPIC_BY_ID[ui.cardKey.split(':')[0]];ui.cardKey=pickCard(t);ui.reveal=false;render();break}
@@ -2174,6 +2238,9 @@ app.addEventListener('keydown',e=>{
 app.addEventListener('input',e=>{if(e.target.id==='bsearch'){ui.mapQ=e.target.value;const r=document.getElementById('bresults');if(r)r.innerHTML=searchResults(ui.mapQ)}});
 render();
 initStore();
+/* Sync from Claude: check when the app opens and whenever it comes back to the screen (at most every 2 minutes) */
+if(!IS_ARTIFACT){let lastSync=0;const maybe=()=>{if(Date.now()-lastSync<120000)return;lastSync=Date.now();syncCheck(false)};
+  setTimeout(maybe,1500);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')maybe()});}
 setInterval(()=>{
   const tag=(document.activeElement&&document.activeElement.tagName)||'';
   if((ui.tab==='schedule'||ui.tab==='overview'||ui.tab==='map')&&!/INPUT|TEXTAREA|SELECT/.test(tag)&&!ui.sched.form) render();
